@@ -1,0 +1,163 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Atelier des Merveilles — Spot the Difference</title>
+<style>body{margin:0;background:#241a33;font-family:Georgia,serif;color:#fff;text-align:center}h1{margin:8px;font-size:26px}
+button{background:#e9a13b;border:0;border-radius:8px;padding:9px 16px;margin:5px;font-weight:bold;cursor:pointer}
+#wrap{width:1100px;margin:auto}canvas{border-radius:14px;box-shadow:0 10px 40px #0008}</style></head><body>
+<div id="wrap"><h1>🔍 Atelier des Merveilles — Spot the Difference</h1>
+<canvas id="c" width="1100" height="620"></canvas>
+<div><button id="hint">Hint 💡</button><button id="next">Next Scene ▶</button><button id="reset">Restart</button>
+<span>Click either picture where they differ · 7 differences per scene · wrong clicks cost 5s</span></div></div>
+<script id="logic">
+// Pure logic (unit-tested under Node). Coordinates are in one 520x470 panel.
+const LEVELS=[
+ {name:"Sunny Cottage",diffs:[
+  {x:452,y:62,r:42,label:"sun turns pink"},{x:120,y:96,r:30,label:"bird missing"},
+  {x:392,y:210,r:34,label:"extra apples"},{x:262,y:352,r:36,label:"door turns teal"},
+  {x:96,y:428,r:32,label:"flower colour"},{x:330,y:120,r:36,label:"cloud missing"},
+  {x:452,y:420,r:34,label:"cat tail missing"}]},
+ {name:"Harbour Dusk",diffs:[
+  {x:80,y:70,r:38,label:"moon crescent flips"},{x:250,y:180,r:34,label:"sail stripe"},
+  {x:420,y:300,r:36,label:"lantern lit"},{x:150,y:390,r:34,label:"extra barrel"},
+  {x:360,y:110,r:30,label:"gull missing"},{x:480,y:430,r:34,label:"buoy colour"},
+  {x:210,y:300,r:32,label:"window dark"}]},
+ {name:"Winter Market",diffs:[
+  {x:120,y:90,r:36,label:"star missing"},{x:300,y:200,r:36,label:"stall awning"},
+  {x:440,y:340,r:36,label:"snowman scarf"},{x:90,y:400,r:34,label:"extra gift"},
+  {x:250,y:420,r:34,label:"lantern colour"},{x:420,y:110,r:32,label:"chimney smoke"},
+  {x:180,y:280,r:32,label:"wreath bow"}]}];
+function hitTest(level,px,py,found){ // returns diff index or -1
+  for(let i=0;i<level.diffs.length;i++){const d=level.diffs[i];
+    if(!found.has(i)&&Math.hypot(px-d.x,py-d.y)<=d.r)return i;}
+  return -1;}
+function score(foundCount,mistakes,seconds,hints){
+  return Math.max(0,foundCount*150-mistakes*40-seconds*2-hints*60);}
+if(typeof module!=="undefined")module.exports={LEVELS,hitTest,score};
+</script>
+<script>
+const cv=document.getElementById('c'),x=cv.getContext('2d');
+const demo=new URLSearchParams(location.search).has('demo');
+const PW=520,PH=470,OY=104,LX=18,RX=562;
+let levelIdx=0,found=new Set(demo?[0,2,3]:[]),mistakes=demo?1:0,hints=3,usedHints=0,seconds=demo?47:0,msg=demo?'3 found — 4 still hiding!':'Find all 7 differences!',hintMark=null,won=false;
+function rr(a,b,w,h,r){x.beginPath();x.roundRect(a,b,w,h,r)}
+function scene(ox,side){ // side 0=original 1=altered; level palettes shift hues
+ const L=levelIdx,alt=side===1;
+ x.save();x.beginPath();rr(ox,OY,PW,PH,14);x.clip();
+ let sky=x.createLinearGradient(0,OY,0,OY+PH);
+ if(L===0){sky.addColorStop(0,'#7ec8e3');sky.addColorStop(.6,'#cdeffd');sky.addColorStop(.61,'#8fce6e');sky.addColorStop(1,'#5da24a');}
+ if(L===1){sky.addColorStop(0,'#3a3a6e');sky.addColorStop(.55,'#e8836b');sky.addColorStop(.62,'#2e6b8c');sky.addColorStop(1,'#1d4a63');}
+ if(L===2){sky.addColorStop(0,'#2c3e63');sky.addColorStop(.6,'#8fb4d9');sky.addColorStop(.75,'#eef4fa');sky.addColorStop(1,'#dbe9f5');}
+ x.fillStyle=sky;x.fillRect(ox,OY,PW,PH);
+ const P=(px,py)=>[ox+px,OY+py];
+ // sun/moon/star (diff 0)
+ if(L===0){x.fillStyle=alt?'#ff8fb3':'#ffd93b';x.beginPath();x.arc(...P(452,62),34,0,7);x.fill();
+   x.strokeStyle='#ffd93b';x.lineWidth=4;for(let i=0;i<8;i++){let a=i*Math.PI/4;
+     x.beginPath();x.moveTo(ox+452+Math.cos(a)*42,OY+62+Math.sin(a)*42);x.lineTo(ox+452+Math.cos(a)*54,OY+62+Math.sin(a)*54);x.stroke();}}
+ if(L===1){x.fillStyle='#f7ead0';x.beginPath();x.arc(...P(80,70),30,0,7);x.fill();
+   x.fillStyle='#3a3a6e';x.beginPath();x.arc(...P(alt?62:98,60),26,0,7);x.fill();}
+ if(L===2&&!alt){x.fillStyle='#ffd93b';x.font='44px Georgia';x.fillText('★',ox+98,OY+106);}
+ // bird/gull (diff 1 / harbour diff4 / market awning handled below)
+ if(L===0&&!alt){x.strokeStyle='#234';x.lineWidth=3.5;x.beginPath();x.arc(...P(108,96),13,3.4,5.9);x.stroke();
+   x.beginPath();x.arc(...P(134,96),13,3.4,5.9);x.stroke();}
+ if(L===1&&!alt){x.strokeStyle='#fff';x.lineWidth=3.5;x.beginPath();x.arc(...P(348,110),12,3.4,5.9);x.stroke();
+   x.beginPath();x.arc(...P(372,110),12,3.4,5.9);x.stroke();}
+ // cloud (diff5 cottage / smoke market)
+ if(L===0&&!alt){x.fillStyle='#ffffffee';[300,332,362].forEach((cx,i)=>{x.beginPath();x.arc(ox+cx,OY+122-(i===1?12:0),24,0,7);x.fill();});}
+ if(L===2){x.fillStyle='#ffffff99';const n=alt?2:4;for(let i=0;i<n;i++){x.beginPath();x.arc(ox+420+i*16,OY+112-i*20,13+i*3,0,7);x.fill();}}
+ // house / boat / stall
+ if(L===0){x.fillStyle='#fff3d9';x.fillRect(ox+170,OY+250,190,160);
+   x.fillStyle='#c94f3d';x.beginPath();x.moveTo(ox+150,OY+252);x.lineTo(ox+265,OY+168);x.lineTo(ox+380,OY+252);x.fill();
+   x.fillStyle=alt?'#1d9e9e':'#8a5a33';rr(ox+238,OY+318,52,92,8);x.fill(); // door diff3
+   x.fillStyle='#ffd93b';x.beginPath();x.arc(ox+280,OY+366,5,0,7);x.fill();
+   x.fillStyle='#bfe8f5';x.fillRect(ox+188,OY+282,42,42);x.fillRect(ox+302,OY+282,42,42);
+   x.strokeStyle='#8a5a33';x.lineWidth=4;x.strokeRect(ox+188,OY+282,42,42);x.strokeRect(ox+302,OY+282,42,42);}
+ if(L===1){x.fillStyle='#6b4a2f';x.beginPath();x.moveTo(ox+170,OY+330);x.lineTo(ox+350,OY+330);x.lineTo(ox+318,OY+382);x.lineTo(ox+202,OY+382);x.fill();
+   x.strokeStyle='#3a2a1a';x.lineWidth=6;x.beginPath();x.moveTo(ox+260,OY+330);x.lineTo(ox+260,OY+130);x.stroke();
+   x.fillStyle=alt?'#e63946':'#fff6e5';x.beginPath();x.moveTo(ox+266,OY+140);x.lineTo(ox+266,OY+318);x.lineTo(ox+338,OY+318);x.fill(); // sail diff
+   x.fillStyle='#fff6e5';x.beginPath();x.moveTo(ox+254,OY+160);x.lineTo(ox+254,OY+318);x.lineTo(ox+196,OY+318);x.fill();
+   x.fillStyle='#ffd93b';x.beginPath();x.arc(ox+260,OY+126,8,0,7);x.fill();}
+ if(L===2){x.fillStyle='#8a5a33';x.fillRect(ox+190,OY+270,220,150);
+   for(let i=0;i<6;i++){x.fillStyle=i%2?(alt?'#1d9e9e':'#c94f3d'):'#fff6e5';
+     x.beginPath();x.moveTo(ox+180+i*40,OY+270);x.lineTo(ox+200+i*40,OY+216);x.lineTo(ox+220+i*40,OY+270);x.fill();}
+   x.fillStyle='#ffd93b';for(let i=0;i<5;i++){x.beginPath();x.arc(ox+215+i*44,OY+320,13,0,7);x.fill();}
+   x.fillStyle='#57cc6a';x.beginPath();x.arc(ox+180,OY+280,24,0,7);x.fill();
+   x.fillStyle='#e63946';if(!alt){x.beginPath();x.arc(ox+180,OY+258,9,0,7);x.fill();}}
+ // tree + apples (diff2) / lantern harbour / snowman market
+ if(L===0){x.fillStyle='#6b4a2f';x.fillRect(ox+384,OY+268,16,120);
+   x.fillStyle='#2f7d45';x.beginPath();x.arc(ox+392,OY+222,58,0,7);x.fill();x.beginPath();x.arc(ox+352,OY+252,40,0,7);x.fill();x.beginPath();x.arc(ox+432,OY+252,40,0,7);x.fill();
+   x.fillStyle='#e63946';const apples=alt?9:5;for(let i=0;i<apples;i++){x.beginPath();x.arc(ox+356+(i*29)%76,OY+196+(i*37)%64,7,0,7);x.fill();}}
+ if(L===1){x.fillStyle='#334';x.fillRect(ox+414,OY+250,10,120);
+   x.fillStyle=alt?'#ffd93b':'#8a93a3';rr(ox+402,OY+282,34,40,8);x.fill();
+   if(alt){x.fillStyle='#ffd93b55';x.beginPath();x.arc(ox+419,OY+302,44,0,7);x.fill();}}
+ if(L===2){x.fillStyle='#fff';x.beginPath();x.arc(ox+440,OY+392,34,0,7);x.fill();x.beginPath();x.arc(ox+440,OY+336,24,0,7);x.fill();
+   x.fillStyle='#234';x.beginPath();x.arc(ox+432,OY+330,3.5,0,7);x.arc(ox+448,OY+330,3.5,0,7);x.fill();
+   x.fillStyle='#e8833b';x.beginPath();x.moveTo(ox+440,OY+338);x.lineTo(ox+462,OY+344);x.lineTo(ox+440,OY+348);x.fill();
+   x.fillStyle=alt?'#1d9e9e':'#c94f3d';rr(ox+416,OY+356,48,13,6);x.fill();}
+ // flowers (diff4) / barrels+buoy harbour / gifts+lantern market
+ if(L===0){for(let i=0;i<9;i++){const fx=44+i*26,fy=428+((i*23)%22);
+   x.strokeStyle='#2f7d45';x.lineWidth=3;x.beginPath();x.moveTo(ox+fx,OY+fy+18);x.lineTo(ox+fx,OY+fy);x.stroke();
+   x.fillStyle=(alt&&i===2)?'#b07fe8':['#ff8fb3','#ffd93b','#ff7a59'][i%3];
+   for(let p=0;p<5;p++){x.beginPath();x.arc(ox+fx+Math.cos(p*1.26)*8,OY+fy+Math.sin(p*1.26)*8,6.5,0,7);x.fill();}}}
+ if(L===1){const barrels=alt?3:2;for(let i=0;i<barrels;i++){x.fillStyle='#8a5a33';rr(ox+104+i*46,OY+368,38,52,9);x.fill();
+     x.strokeStyle='#5d3d20';x.lineWidth=3;x.strokeRect(ox+104+i*46,OY+386,38,4);}
+   x.fillStyle=alt?'#57cc6a':'#e63946';x.beginPath();x.arc(ox+480,OY+430,19,0,7);x.fill();
+   x.fillStyle='#fff';x.fillRect(ox+461,OY+424,38,10);
+   x.fillStyle=alt?'#33404f':'#ffd93b';x.fillRect(ox+196,OY+286,30,30);}
+ if(L===2){const gifts=alt?3:2;for(let i=0;i<gifts;i++){x.fillStyle=['#c94f3d','#1d9e9e','#b07fe8'][i];
+     x.fillRect(ox+58+i*40,OY+388,34,34);x.fillStyle='#ffd93b';x.fillRect(ox+72+i*40,OY+388,6,34);}
+   x.fillStyle=alt?'#ff8fb3':'#ffd93b';rr(ox+236,OY+404,30,38,8);x.fill();}
+ // cat (diff6 cottage)
+ if(L===0){x.fillStyle='#3a3a4a';x.beginPath();x.ellipse(ox+452,OY+428,26,16,0,0,7);x.fill();
+   x.beginPath();x.arc(ox+476,OY+414,13,0,7);x.fill();
+   x.beginPath();x.moveTo(ox+466,OY+404);x.lineTo(ox+470,OY+390);x.lineTo(ox+478,OY+402);x.fill();
+   x.beginPath();x.moveTo(ox+478,OY+402);x.lineTo(ox+486,OY+390);x.lineTo(ox+488,OY+406);x.fill();
+   if(!alt){x.strokeStyle='#3a3a4a';x.lineWidth=7;x.beginPath();x.moveTo(ox+428,OY+424);
+     x.quadraticCurveTo(ox+402,OY+404,ox+410,OY+378);x.stroke();}
+   x.fillStyle='#ffd93b';x.beginPath();x.arc(ox+472,OY+412,2.6,0,7);x.arc(ox+482,OY+412,2.6,0,7);x.fill();}
+ x.restore();
+ x.strokeStyle='#ffffff66';x.lineWidth=2;rr(ox,OY,PW,PH,14);x.stroke();
+}
+function draw(){
+ let g=x.createLinearGradient(0,0,0,620);g.addColorStop(0,'#3a2a55');g.addColorStop(1,'#1d142e');
+ x.fillStyle=g;x.fillRect(0,0,1100,620);
+ const L=LEVELS[levelIdx],remain=L.diffs.length-found.size;
+ x.fillStyle='#170f28dd';rr(14,10,1072,80,14);x.fill();
+ x.fillStyle='#ffd700';x.font='bold 24px Georgia';
+ x.fillText(`🖼️ ${L.name}  ·  Found ${found.size}/7  ·  ${remain} remaining`,32,46);
+ x.font='18px Georgia';x.fillStyle='#fff';
+ x.fillText(`⏱ ${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}   ❌ Mistakes ${mistakes}   💡 Hints ${hints}   ⭐ Score ${score(found.size,mistakes,seconds,usedHints)}`,32,76);
+ x.fillStyle='#ffe9a8';x.font='italic 18px Georgia';x.fillText(msg,620,46);
+ // remaining pips
+ for(let i=0;i<7;i++){x.fillStyle=found.has(i)?'#57cc6a':'#554a6e';x.beginPath();x.arc(640+i*34,68,11,0,7);x.fill();
+   x.fillStyle='#fff';x.font='bold 12px Georgia';x.fillText(found.has(i)?'✓':'?',636+i*34,72);}
+ scene(LX,0);scene(RX,1);
+ found.forEach(i=>{const d=L.diffs[i];[LX,RX].forEach(ox=>{
+   x.strokeStyle='#57cc6a';x.lineWidth=4.5;x.beginPath();x.arc(ox+d.x,OY+d.y,d.r*.82,0,7);x.stroke();
+   x.fillStyle='#57cc6a';x.beginPath();x.arc(ox+d.x+d.r*.58,OY+d.y-d.r*.58,12,0,7);x.fill();
+   x.fillStyle='#fff';x.font='bold 14px Georgia';x.fillText('✓',ox+d.x+d.r*.58-5,OY+d.y-d.r*.58+5);});});
+ if(hintMark&&Date.now()<hintMark.until){const d=L.diffs[hintMark.i];
+   [LX,RX].forEach(ox=>{x.strokeStyle='#ffd93b';x.lineWidth=3;x.setLineDash([8,7]);
+     x.beginPath();x.arc(ox+d.x,OY+d.y,d.r+16,0,7);x.stroke();x.setLineDash([]);});}
+ if(won){x.fillStyle='#170f28cc';x.fillRect(0,0,1100,620);x.fillStyle='#ffd700';x.font='bold 52px Georgia';
+   x.textAlign='center';x.fillText('🎉 All 7 found!',550,280);x.fillStyle='#fff';x.font='26px Georgia';
+   x.fillText(`Score ${score(7,mistakes,seconds,usedHints)} · ${seconds}s · Next Scene to keep playing`,550,332);x.textAlign='left';}
+}
+cv.addEventListener('click',e=>{if(won)return;const r=cv.getBoundingClientRect();
+ const mx=e.clientX-r.left,my=e.clientY-r.top;
+ const ox=mx>=RX?RX:LX,px=mx-ox,py=my-OY;
+ if(px<0||px>PW||py<0||py>PH)return;
+ const i=hitTest(LEVELS[levelIdx],px,py,found);
+ if(i>=0){found.add(i);msg=`✓ ${LEVELS[levelIdx].diffs[i].label}! ${7-found.size} to go.`;
+   if(found.size===7)won=true;}
+ else{mistakes++;seconds+=5;msg='✗ Not there — +5 seconds.';}
+ draw();});
+document.getElementById('hint').onclick=()=>{if(hints<=0||won)return;
+ const rest=LEVELS[levelIdx].diffs.map((d,i)=>i).filter(i=>!found.has(i));
+ if(!rest.length)return;hints--;usedHints++;
+ hintMark={i:rest[Math.floor(Math.random()*rest.length)],until:Date.now()+2600};
+ msg='💡 Hint: look inside the dashed ring…';draw();setTimeout(draw,2700);};
+function load(i){levelIdx=(i+LEVELS.length)%LEVELS.length;found=new Set();mistakes=0;hints=3;usedHints=0;seconds=0;won=false;
+ msg=`Find all 7 differences in ${LEVELS[levelIdx].name}!`;draw();}
+document.getElementById('next').onclick=()=>load(levelIdx+1);
+document.getElementById('reset').onclick=()=>load(levelIdx);
+setInterval(()=>{if(!won&&!demo){seconds++;draw();}},1000);
+draw();
+</script></body></html>
